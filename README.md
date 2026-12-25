@@ -1,70 +1,53 @@
-# Strategy Backtesting Framework for Smart Order Routing (SOR)
+# Simulating order execution across three venues
 
-Welcome to the repository for a working prototype of a **Strategy Backtesting Framework for Smart Order Routing (SOR)**. This project is designed as a practical playground for testing and analyzing trade execution strategies, especially focused on market and crypto assets across multiple trading venues.
+**What does it cost to spread a buy order over six hours?** This Python backtest divides an order into 60 equal pieces, simulates each purchase at the ask and compares the average fill with a volume-weighted market benchmark. The notebook keeps one complete BTC and ETH run, including the charts.
 
-## What is This?
+[Explore the notebook](Work_Trial_Task_Namit_Shrivastava.ipynb) · [Read the simulator](work_trial_task_namit_shrivastava.py) · [Review the recorded run](Python%20Code%20Logic%20Report_Namit%20Shrivastava.pdf)
 
-In a landscape where order execution quality truly matters, this repository offers a simulation toolkit to:
-- Generate realistic multi-venue market data
-- Simulate order execution (using strategies such as TWAP)
-- Benchmark performance against common reference prices (VWAP)
-- Visualize results
+## Follow one order
 
-While this framework is meant for demonstration and educational purposes, the modular code lets you swap in different strategies or expand data features as needed.
+At 09:30 the simulation starts with one unit to buy. `TWAPStrategy` spreads 60 orders of 1/60 unit across the window, including both endpoints. The order schedule answers *when* to trade. The simulator's choice of market row determines *where* each trade fills.
 
-## Repository Structure
+```mermaid
+flowchart TD
+    M["BTC and ETH · three simulated venues"] --> Q["One-minute quotes and volumes"]
+    T["One unit per asset · six hours"] --> O["60 equal TWAP slices"]
+    Q --> F["Fill at the last eligible row's ask"]
+    O --> F
+    F --> P["Quantity-weighted fill price"]
+    Q --> V["Market VWAP across venues"]
+    P --> C["Difference in basis points"]
+    V --> C
+```
 
-You’ll find the following main files:
-- **work_trial_task_namit_shrivastava.py**  
-  Core Python source code: orchestrates the generation of synthetic market data, defines trading strategies, runs simulations, and outputs performance metrics and plots.
-- **Work_Trial_Task_Namit_Shrivastava.ipynb**  
-  Jupyter notebook version for interactive exploration: contains code cells and, if you run it, will plot and print strategy analytics inline.
-- **Python Code Logic Report_Namit Shrivastava.pdf**  
-  High-level documentation or explanation of the Python logic.
-- **Work Trial Task_Namit Shrivastava.pdf**  
-  Additional supporting document—possibly describing requirements or design.
-- **README.md**  
-  (This file) Describes the project and how to use it.
+1. **Build the market.** `MarketDataGenerator` creates an independent price path for each asset and venue. Bids sit five basis points below the simulated price and asks five above it. Volume varies with time of day.
+2. **Simulate fills.** For each slice, `ExecutionSimulator` filters by asset and time, then takes `.iloc[-1]`. Because the generator appends rows in venue blocks, the default run selects `VENUE_2`. A best-ask router would need to compare the eligible quotes across venues.
+3. **Measure cost.** `PerformanceAnalyzer` weights fill prices by executed quantity and simulated market prices by volume. It also returns the total quantity and gross cost.
 
-## Main Features
+## Reading the result
 
-- **Synthetic Multi-Venue Market Data**: Simulates price and volume for assets (BTC, ETH, etc.) across several venues with realistic volatility and volume patterns.
-- **TWAP Strategy Implementation**: Slices orders for a given asset and time horizon, and performs simulated executions at nearest available quotes.
-- **Performance Analysis**: Calculates average execution price, VWAP benchmark, total traded volume, and cost basis in basis points.
-- **Visualization**: Plots execution points against the market price curve for visual inspection.
+```text
+execution cost (bps) = 10,000 × (average fill price − market VWAP) / market VWAP
+```
 
-## Usage
+| Asset | Average buy price | Market VWAP | Cost in basis points |
+|---|---:|---:|---:|
+| BTC | $35,182.78 | $39,393.36 | −1,068.9 |
+| ETH | $1,675.01 | $1,884.66 | −1,112.4 |
 
-Clone or download the repository. You can run the entire simulation by executing:
+A negative value means the simulated buyer paid less than the pooled benchmark in that run. Independent venue paths can drift far apart, so the difference combines timing with venue selection. A useful control would compare the same fills against a VWAP calculated only on `VENUE_2`.
 
-```bash
+## Run locally
+
+From the project directory with Python 3 and a plotting backend available, run the script below. It generates its own data and needs no exchange account or API keys.
+
+```sh
+python -m pip install numpy pandas matplotlib
 python work_trial_task_namit_shrivastava.py
 ```
-Or, to explore piecewise and see inline plots, open the Jupyter notebook:
-```bash
-jupyter notebook Work_Trial_Task_Namit_Shrivastava.ipynb
-```
 
-The scripts require Python 3.x and a few well-known libraries:
-- pandas
-- numpy
-- matplotlib
+The script prints metrics and opens one figure per asset. Close each window to continue. Prices change between runs because the generator is unseeded. The market line uses a row index while the fills use timestamps, so use the printed values for numerical comparisons.
 
-Install dependencies as needed via:
-```bash
-pip install pandas numpy matplotlib
-```
+The [design brief](Work%20Trial%20Task_Namit%20Shrivastava.pdf) explores broader routing decisions. This prototype assumes full fills, omits market impact and leaves the configured commission rate out of the calculation.
 
-## Customization Ideas
-
-- Adjust assets and initial prices in the scripts.
-- Try alternate execution strategies by extending the `TWAPStrategy` class.
-- Modify market generator parameters to test under different simulated conditions (e.g., more venues, higher/lower volatility).
-
-## Authors and Credit
-
-Created by Namit Shrivastava as part of a work-trial task.
-
----
-
-For any suggestions or contributions, feel free to fork or submit pull requests!
+*Work-trial project by Namit Shrivastava.*
